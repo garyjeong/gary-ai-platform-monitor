@@ -217,7 +217,7 @@ export async function fetchVertexUsage(project: string, fetchImpl?: typeof fetch
     ...base,
     status: 'ok',
     observedAt: now.getTime(),
-    windows: [costWindow('today', '오늘 예상', t.usd), costWindow('month', '이번 달 예상', m.usd)],
-    note: m.unpriced.length ? `단가 없는 모델 제외: ${m.unpriced.join(', ')}` : `${project} · 정가 기준 예상 비용`,
+    windows: [costWindow('today', '오늘', t.usd), costWindow('month', '이번 달', m.usd)],
+    note: m.unpriced.length ? `단가 없는 모델 제외: ${m.unpriced.join(', ')}` : `${project} · 예상 비용`,
   };
 }

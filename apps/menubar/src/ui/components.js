@@ -267,6 +267,11 @@
       const amount = w.amount ?? (w.raw.limitAbsolute === undefined && /unlimited|무제한/i.test(w.raw.label || '') ? '무제한' : fmtAmount(w.raw));
       const value = w.value ?? '';
       const meta = lv === 'rolling' ? `${icon('calendar')}초기화 없이 누적` : '';
+      if (!value && !meta) {
+        // Single amount (cost estimate, unlimited bucket): label left, amount flush right.
+        return `<div class="amount-row" role="group" aria-label="${esc(w.label)} ${esc(amount)}">`
+          + `<span class="amount-row__label">${esc(w.label)}</span><span class="amount-row__value">${esc(amount)}</span></div>`;
+      }
       return `<div class="quota-row quota-row--rolling" role="group" aria-label="${esc(w.label)} ${esc(amount)} ${esc(value)}">`
         + `<span class="quota-row__label">${esc(w.label)}</span><span class="quota-row__amount">${esc(amount)}</span>`
         + `<span class="quota-row__value">${esc(value)}</span>`
