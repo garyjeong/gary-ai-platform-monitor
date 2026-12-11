@@ -126,3 +126,10 @@ describe('widget + resources config', () => {
     assert.equal(mergeConfig(DEFAULT_CONFIG, { resources: { showInPopover: false, showInWidget: true } }).resources.showInPopover, false);
   });
 });
+
+describe('mergeConfig gemini', () => {
+  it('keeps a hand-written Vertex project and drops a blank one', () => {
+    assert.deepEqual(mergeConfig(DEFAULT_CONFIG, { gemini: { vertexProject: ' my-proj ' } }).gemini, { vertexProject: 'my-proj' });
+    assert.equal(mergeConfig(DEFAULT_CONFIG, { gemini: { vertexProject: '' } }).gemini, undefined);
+  });
+});

@@ -102,7 +102,7 @@
   const AUTH_HINT = {
     claude: '사용량 조회 토큰이 만료돼 자동 갱신을 시도합니다. 계속되면 터미널에서 <code>claude</code>를 한 번 실행하세요.',
     codex: '터미널에서 <code>codex login</code>',
-    gemini: '터미널에서 <code>gemini</code> 실행 후 로그인',
+    gemini: '터미널에서 <code>gcloud auth login</code> (개인 계정은 <code>gemini</code> 로그인)',
     copilot: '터미널에서 <code>gh auth login</code>',
     grok: 'grok.com 에 다시 로그인',
     cursor: 'cursor.com 에 다시 로그인',

@@ -190,7 +190,13 @@ export function normalizeConfig(config: AppConfig): AppConfig {
       showInPopover: config.resources?.showInPopover !== false,
       showInWidget: config.resources?.showInWidget !== false,
     },
+    gemini: normalizeGemini(config.gemini),
   };
+}
+
+function normalizeGemini(raw: unknown): AppConfig['gemini'] {
+  const project = (raw as AppConfig['gemini'])?.vertexProject;
+  return typeof project === 'string' && project.trim() ? { vertexProject: project.trim() } : undefined;
 }
 
 export function normalizeWidget(raw?: Partial<WidgetConfig> | null): WidgetConfig {
@@ -232,6 +238,7 @@ export function mergeConfig(base: AppConfig, raw: Partial<AppConfig>): AppConfig
     defaults: { ...base.defaults, ...raw.defaults },
     widget: { ...base.widget, ...raw.widget },
     resources: { ...base.resources, ...raw.resources },
+    gemini: raw.gemini ?? base.gemini,
   });
 }
 

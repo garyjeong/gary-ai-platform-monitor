@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { DetectResult, DetectSignal, ProviderAdapter, UsageResult } from '@gary-ai-platform-monitor/core';
 import { fetchGeminiUsage, hasGeminiCreds } from './usage.js';
+import { fetchVertexUsage, findGcloud, getVertexProject } from './vertex.js';
 
 const HOME = os.homedir();
 
@@ -30,16 +31,23 @@ export const geminiAdapter: ProviderAdapter = {
     if (fs.existsSync(settings)) {
       signals.push({ kind: 'local_app_config', detail: settings });
     }
+    const vertex = getVertexProject() !== null && findGcloud() !== null;
+    if (vertex) {
+      signals.push({ kind: 'local_app_config', detail: 'config.json gemini.vertexProject + gcloud' });
+    }
     return {
       found: signals.length > 0,
       signals,
-      confidence: hasGeminiCreds() ? 'high' : signals.length ? 'medium' : 'low',
+      confidence: hasGeminiCreds() || vertex ? 'high' : signals.length ? 'medium' : 'low',
     };
   },
   async fetchUsage(): Promise<UsageResult> {
-    return fetchGeminiUsage();
+    // Gemini CLI personal login has a quota %; without it, a configured Vertex AI project is pay-as-you-go.
+    const project = hasGeminiCreds() ? null : getVertexProject();
+    return project ? fetchVertexUsage(project) : fetchGeminiUsage();
   },
 };
 
 export { fetchGeminiUsage, mapQuotaBuckets } from './usage.js';
+export { buildPriceTable, estimateCost, fetchVertexUsage, priceFor } from './vertex.js';
 export default geminiAdapter;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { mapQuotaBuckets, pickPrimaryWindows } from './usage.js';
+import { buildPriceTable, estimateCost, priceFor } from './vertex.js';
 
 describe('mapQuotaBuckets', () => {
   it('converts remainingFraction to used percent', () => {
@@ -36,5 +37,39 @@ describe('mapQuotaBuckets guards', () => {
     assert.equal(w[0]?.windowKind, undefined);
     assert.equal(w[1]?.resetsAt, Date.parse('2026-09-29T00:00:00Z') / 1000);
     assert.equal(w[1]?.windowKind, 'fixed');
+  });
+});
+
+describe('Vertex AI cost estimate', () => {
+  const sku = (description: string, nanos: number) => ({
+    description,
+    pricingInfo: [{ pricingExpression: { tieredRates: [{ unitPrice: { units: '0', nanos } }] } }],
+  });
+  const prices = buildPriceTable([
+    sku('Gemini 4 Neon Global Text Input - Online Predictions', 3000),
+    sku('Gemini 4 Neon Global Text Output - Online Predictions', 15000),
+    sku('Gemini 4 Neon Global Text Output - Deferred Predictions', 7500), // batch price ignored
+    sku('Gemini Omni 1.2 Global Text Output - Online Predictions', 9000),
+    sku('Gemini Omni 1.2 Global Video Output - Online Predictions', 12000), // highest output wins
+    sku('Gemini 3.8 Flash Global Text Input - Predictions', 1500),
+  ]);
+
+  it('maps model ids to SKU names by longest prefix', () => {
+    assert.deepEqual(priceFor(prices, 'gemini-4-neon'), { input: 3e-6, output: 1.5e-5 });
+    assert.equal(priceFor(prices, 'gemini-omni-1.2-flash')?.output, 1.2e-5);
+    assert.equal(priceFor(prices, 'gemini-3.8-flash')?.input, 1.5e-6);
+    assert.equal(priceFor(prices, 'gemini-4-neonx'), undefined);
+  });
+
+  it('sums cost and reports unpriced models instead of guessing', () => {
+    const { usd, unpriced } = estimateCost(
+      new Map([
+        ['gemini-4-neon', { input: 1_000_000, output: 100_000 }],
+        ['mystery-model', { input: 5, output: 5 }],
+      ]),
+      prices
+    );
+    assert.ok(Math.abs(usd - 4.5) < 1e-9); // 1M × $3/M + 100K × $15/M
+    assert.deepEqual(unpriced, ['mystery-model']);
   });
 });

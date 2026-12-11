@@ -14,6 +14,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import {
   fetchJson,
+  findExecutable,
   parseRetryAfter,
   scrubSecrets,
   type UsageResult,
@@ -37,27 +38,12 @@ interface QuotaSnap {
   has_quota?: boolean;
 }
 
-function isExecutable(p: string): boolean {
-  try {
-    fs.accessSync(p, fs.constants.X_OK);
-    return fs.statSync(p).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /** Absolute path of `gh`: Homebrew locations first, then PATH. */
 export function findGhBinary(
   env: NodeJS.ProcessEnv = process.env,
   candidates: string[] = GH_CANDIDATES
 ): string | null {
-  for (const c of candidates) if (isExecutable(c)) return c;
-  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
-    if (!dir) continue;
-    const p = path.join(dir, 'gh');
-    if (isExecutable(p)) return p;
-  }
-  return null;
+  return findExecutable('gh', candidates, env);
 }
 
 /** gh's config says a github.com login exists (no token is read). */

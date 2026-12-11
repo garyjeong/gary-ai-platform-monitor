@@ -222,6 +222,10 @@ export interface AppConfig {
     showInPopover: boolean;
     showInWidget: boolean;
   };
+  /** GCP project whose pay-as-you-go Vertex AI usage the Gemini row estimates. Set by hand in config.json. */
+  gemini?: {
+    vertexProject?: string;
+  };
 }
 
 export const WIDGET_MAX_PINNED = 3;
