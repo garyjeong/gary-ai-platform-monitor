@@ -4,6 +4,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -62,6 +63,8 @@ export interface ClaudeUsageDeps {
   rejected?: { token: string | null };
   /** Asks Claude Code to refresh an expired token; false when no CLI is installed. */
   refreshToken?: () => Promise<boolean>;
+  /** False while the API host does not resolve (right after boot or wake). */
+  online?: () => Promise<boolean>;
   /** Epoch ms of the last refresh attempt. */
   lastRefresh?: { at: number };
 }
@@ -69,9 +72,13 @@ export interface ClaudeUsageDeps {
 const lastRejected: { token: string | null } = { token: null };
 const lastCliRefresh = { at: 0 };
 
+const apiHostResolves = (): Promise<boolean> =>
+  dnsLookup(new URL(USAGE_URL).hostname).then(() => true, () => false);
+
 /**
  * An expired token is first handed to Claude Code to refresh (at most every
- * CLAUDE_CLI_REFRESH_INTERVAL_MS), then looked up again.
+ * CLAUDE_CLI_REFRESH_INTERVAL_MS), then looked up again. Offline, the refresh cannot work:
+ * report a network error and keep the attempt for when the connection is back.
  *
  * Status mapping:
  *   200            → ok (observedAt = now, cache saved)
@@ -99,6 +106,12 @@ export async function fetchClaudeUsage(deps: ClaudeUsageDeps = {}): Promise<Usag
   let auth = await lookup();
   let cliMissing = false;
   if (auth.token === null && auth.reason === 'expired' && now() - lastRefresh.at >= CLAUDE_CLI_REFRESH_INTERVAL_MS) {
+    if (!(await (deps.online ?? apiHostResolves)())) {
+      return fromCache(cached, cached ? 'stale' : 'error', now(), {
+        errorKind: 'network',
+        errorMessage: 'Claude usage API: network unavailable',
+      });
+    }
     lastRefresh.at = now();
     if (await refresh()) auth = await lookup();
     else cliMissing = true;

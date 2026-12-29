@@ -31,6 +31,7 @@ function deps(opts: {
     now: () => NOW,
     rejected: { token: null },
     refreshToken: async () => true,
+    online: async () => true,
     lastRefresh: { at: 0 },
     loadCache: () => opts.cache ?? null,
     saveCache: (e: ClaudeUsageCache) => void state.saved.push(e),
@@ -201,6 +202,23 @@ describe('expired token refresh via Claude Code CLI', () => {
     clock += 1;
     await fetchClaudeUsage(d);
     assert.equal(refreshes, 2);
+  });
+
+  it('offline → network error, and the refresh still runs once the connection is back', async () => {
+    let online = false;
+    let refreshes = 0;
+    const d: ClaudeUsageDeps = {
+      ...deps({ token: null }),
+      online: async () => online,
+      refreshToken: async () => (refreshes++, true),
+    };
+    const r = await fetchClaudeUsage(d);
+    assert.equal(r.status, 'error');
+    assert.equal(r.errorKind, 'network');
+    assert.equal(refreshes, 0);
+    online = true;
+    await fetchClaudeUsage(d);
+    assert.equal(refreshes, 1);
   });
 
   it('missing credentials never run the CLI', async () => {

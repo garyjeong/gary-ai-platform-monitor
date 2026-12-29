@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { mapQuotaBuckets, pickPrimaryWindows } from './usage.js';
-import { buildPriceTable, estimateCost, priceFor } from './vertex.js';
+import { GCLOUD_AUTH_RECHECK_MS, buildPriceTable, estimateCost, gcloudFailure, priceFor } from './vertex.js';
 
 describe('mapQuotaBuckets', () => {
   it('converts remainingFraction to used percent', () => {
@@ -71,5 +71,28 @@ describe('Vertex AI cost estimate', () => {
     );
     assert.ok(Math.abs(usd - 4.5) < 1e-9); // 1M × $3/M + 100K × $15/M
     assert.deepEqual(unpriced, ['mystery-model']);
+  });
+});
+
+describe('gcloudFailure', () => {
+  it('offline or timed out → network error, not a login request', () => {
+    const stderr =
+      "ERROR: (gcloud.auth.print-access-token) HTTPSConnectionPool(host='oauth2.googleapis.com', port=443): " +
+      'Max retries exceeded with url: /token (Caused by NameResolutionError("Failed to resolve"))';
+    for (const err of [{ stderr }, { killed: true }]) {
+      const r = gcloudFailure(err);
+      assert.equal(r.status, 'error');
+      assert.equal(r.errorKind, 'network');
+    }
+  });
+
+  it('expired login → auth_required, rechecked within a minute', () => {
+    const r = gcloudFailure({
+      stderr:
+        'ERROR: (gcloud.auth.print-access-token) There was a problem refreshing your current auth tokens: ' +
+        'Reauthentication failed. cannot prompt during non-interactive execution.',
+    });
+    assert.equal(r.status, 'auth_required');
+    assert.equal(r.retryAfterMs, GCLOUD_AUTH_RECHECK_MS);
   });
 });

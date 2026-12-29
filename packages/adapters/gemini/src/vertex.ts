@@ -34,6 +34,8 @@ const CATALOG_URL = 'https://cloudbilling.googleapis.com/v1/services/C7E2-9256-1
 const PRICE_TTL_MS = 24 * 60 * 60_000;
 const TIMEOUT_MS = 15_000;
 const LOGIN_HINT = '터미널에서 gcloud auth login';
+/** Recheck interval while signed out: a login is picked up within a minute, not the default 30. */
+export const GCLOUD_AUTH_RECHECK_MS = 60_000;
 
 export interface Price {
   input: number;
@@ -122,9 +124,28 @@ async function loadPrices(token: string, fetchImpl?: typeof fetch): Promise<Pric
   return table;
 }
 
-async function gcloudToken(): Promise<string | null> {
+type Fail = Pick<UsageResult, 'status' | 'errorKind' | 'errorMessage' | 'retryAfterMs'>;
+
+/**
+ * gcloud exits 1 both when offline (right after boot or wake) and when signed out; only
+ * the second needs a login. `killed` means our own timeout stopped it.
+ */
+export function gcloudFailure(err: unknown): Fail {
+  const { stderr = '', killed = false } = err as { stderr?: string; killed?: boolean };
+  if (killed || /HTTPS?ConnectionPool|TransportError|Connection aborted|timed out/i.test(stderr)) {
+    return { status: 'error', errorKind: 'network', errorMessage: '네트워크에 연결되지 않아 gcloud 토큰을 갱신하지 못했습니다' };
+  }
+  return {
+    status: 'auth_required',
+    errorKind: 'auth',
+    retryAfterMs: GCLOUD_AUTH_RECHECK_MS,
+    errorMessage: `gcloud 로그인 토큰을 받지 못했습니다 — ${LOGIN_HINT}`,
+  };
+}
+
+async function gcloudToken(): Promise<string | Fail> {
   const bin = findGcloud();
-  if (!bin) return null;
+  if (!bin) return gcloudFailure({});
   try {
     const { stdout } = await execFileAsync(bin, ['auth', 'print-access-token'], {
       encoding: 'utf8',
@@ -132,13 +153,11 @@ async function gcloudToken(): Promise<string | null> {
       // Finder-launched apps get a bare PATH; gcloud's launcher looks for python on it.
       env: { ...process.env, PATH: `${path.dirname(bin)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin` },
     });
-    return stdout.trim() || null;
-  } catch {
-    return null;
+    return stdout.trim() || gcloudFailure({});
+  } catch (err) {
+    return gcloudFailure(err);
   }
 }
-
-type Fail = Pick<UsageResult, 'status' | 'errorKind' | 'errorMessage' | 'retryAfterMs'>;
 
 async function tokenTotals(
   project: string,
@@ -171,7 +190,7 @@ async function tokenTotals(
   });
   if (!res.ok) {
     return res.errorKind === 'auth'
-      ? { status: 'auth_required', errorKind: 'auth', errorMessage: `Vertex AI 사용 기록 권한 없음 (HTTP ${res.status ?? '?'}) — ${LOGIN_HINT}` }
+      ? { status: 'auth_required', errorKind: 'auth', retryAfterMs: GCLOUD_AUTH_RECHECK_MS, errorMessage: `Vertex AI 사용 기록 권한 없음 (HTTP ${res.status ?? '?'}) — ${LOGIN_HINT}` }
       : {
           status: 'error',
           errorKind: res.errorKind,
@@ -199,9 +218,7 @@ export async function fetchVertexUsage(project: string, fetchImpl?: typeof fetch
   const now = new Date();
   const base = { providerId: 'gemini', windows: [], updatedAt: now.getTime() };
   const token = await gcloudToken();
-  if (!token) {
-    return { ...base, status: 'auth_required', errorKind: 'auth', errorMessage: `gcloud 로그인 토큰을 받지 못했습니다 — ${LOGIN_HINT}` };
-  }
+  if (typeof token !== 'string') return { ...base, ...token };
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const [prices, today, month] = await Promise.all([
